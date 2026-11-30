@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>リサジュー図形 パラメトリックフラクタルアート</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: #05050f; color: #e2e8f0; }
+  canvas { display: block; background: #05050f; }
+  input[type=range] { accent-color: #f472b6; }
+</style>
+</head>
+<body class="min-h-screen flex flex-col">
+<div class="max-w-5xl mx-auto w-full flex flex-col p-3 gap-3">
+  <h1 class="text-center text-pink-300 font-bold text-lg">リサジュー図形 パラメトリックフラクタルアート</h1>
+
+  <div class="bg-gray-900 rounded-xl p-3 flex flex-wrap gap-4 justify-center">
+    <div class="flex flex-col items-center gap-1">
+      <label class="text-pink-300 text-xs" for="freqX">X 周波数: <span id="freqXVal">3</span></label>
+      <input type="range" id="freqX" min="1" max="10" value="3" step="1" class="w-28" aria-label="X軸周波数">
+    </div>
+    <div class="flex flex-col items-center gap-1">
+      <label class="text-pink-300 text-xs" for="freqY">Y 周波数: <span id="freqYVal">2</span></label>
+      <input type="range" id="freqY" min="1" max="10" value="2" step="1" class="w-28" aria-label="Y軸周波数">
+    </div>
+    <div class="flex flex-col items-center gap-1">
+      <label class="text-pink-300 text-xs" for="phaseOff">位相差 offset: <span id="phaseOffVal">0.00</span>π</label>
+      <input type="range" id="phaseOff" min="0" max="200" value="0" class="w-28" aria-label="位相差オフセット">
+    </div>
+    <div class="flex flex-col items-center gap-1">
+      <label class="text-pink-300 text-xs" for="trails">軌跡数: <span id="trailsVal">3</span></label>
+      <input type="range" id="trails" min="1" max="6" value="3" class="w-28" aria-label="軌跡の数">
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="pauseBtn" class="px-3 py-1 bg-pink-800 hover:bg-pink-700 rounded text-white text-xs transition" aria-label="一時停止/再生">一時停止</button>
+      <button id="clearBtn" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded text-white text-xs transition" aria-label="クリア">クリア</button>
+    </div>
+  </div>
+
+  <canvas id="c" class="rounded-xl w-full" style="height:500px;" aria-label="リサジュー図形アニメーション" role="img"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let freqX = 3, freqY = 2, phaseOffset = 0, trailCount = 3;
+let t = 0, running = true;
+const POINTS = 800;
+
+function resize() {
+  canvas.width = canvas.offsetWidth;
+  canvas.height = canvas.offsetHeight || 500;
+}
+resize();
+window.addEventListener('resize', resize);
+
+function getLissajousPoint(freq_x, freq_y, phase, tt) {
+  const x = Math.sin(freq_x * tt + phase);
+  const y = Math.sin(freq_y * tt);
+  return { x, y };
+}
+
+function drawCurve(freq_x, freq_y, phase, hueBase, alpha) {
+  const W = canvas.width, H = canvas.height;
+  const margin = 40;
+  const rx = (W / 2 - margin);
+  const ry = (H / 2 - margin);
+  const cx = W / 2, cy = H / 2;
+
+  ctx.beginPath();
+  for (let i = 0; i <= POINTS; i++) {
+    const tt = (i / POINTS) * Math.PI * 2;
+    const p = getLissajousPoint(freq_x, freq_y, phase, tt);
+    const sx = cx + p.x * rx;
+    const sy = cy + p.y * ry;
+    if (i === 0) ctx.moveTo(sx, sy);
+    else ctx.lineTo(sx, sy);
+  }
+  ctx.strokeStyle = `hsla(${hueBase},90%,65%,${alpha})`;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+function drawDot(freq_x, freq_y, phase, hueBase) {
+  const W = canvas.width, H = canvas.height;
+  const margin = 40;
+  const rx = W / 2 - margin;
+  const ry = H / 2 - margin;
+  const p = getLissajousPoint(freq_x, freq_y, phase, t);
+  const sx = W / 2 + p.x * rx;
+  const sy = H / 2 + p.y * ry;
+  ctx.beginPath();
+  ctx.arc(sx, sy, 5, 0, Math.PI * 2);
+  ctx.fillStyle = `hsl(${hueBase},100%,80%)`;
+  ctx.shadowBlur = 15;
+  ctx.shadowColor = `hsl(${hueBase},100%,70%)`;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+}
+
+function loop() {
+  if (running) t += 0.015;
+
+  ctx.fillStyle = 'rgba(5,5,15,0.15)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Grid lines
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(canvas.width / 2, 0); ctx.lineTo(canvas.width / 2, canvas.height);
+  ctx.moveTo(0, canvas.height / 2); ctx.lineTo(canvas.width, canvas.height / 2);
+  ctx.stroke();
+
+  for (let i = 0; i < trailCount; i++) {
+    const hue = (t * 60 + i * (360 / trailCount)) % 360;
+    const phase = phaseOffset + i * (Math.PI * 2 / trailCount) + t * 0.5;
+    const alpha = 0.3 + (i === trailCount - 1 ? 0.5 : 0);
+    drawCurve(freqX, freqY, phase, hue, alpha);
+    if (i === trailCount - 1) drawDot(freqX, freqY, phase, hue);
+  }
+
+  requestAnimationFrame(loop);
+}
+loop();
+
+// Controls
+document.getElementById('freqX').addEventListener('input', e => {
+  freqX = +e.target.value;
+  document.getElementById('freqXVal').textContent = freqX;
+});
+document.getElementById('freqY').addEventListener('input', e => {
+  freqY = +e.target.value;
+  document.getElementById('freqYVal').textContent = freqY;
+});
+document.getElementById('phaseOff').addEventListener('input', e => {
+  phaseOffset = (e.target.value / 100) * Math.PI;
+  document.getElementById('phaseOffVal').textContent = (e.target.value / 100).toFixed(2);
+});
+document.getElementById('trails').addEventListener('input', e => {
+  trailCount = +e.target.value;
+  document.getElementById('trailsVal').textContent = trailCount;
+});
+document.getElementById('pauseBtn').addEventListener('click', () => {
+  running = !running;
+  document.getElementById('pauseBtn').textContent = running ? '一時停止' : '再生';
+});
+document.getElementById('clearBtn').addEventListener('click', () => {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+});
+</script>
+</body>
+</html>
